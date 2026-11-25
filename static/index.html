@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15181f">
+  <title>Мои инструменты</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Мои инструменты</h1>
+    <button class="link-btn" id="logout">Выйти</button>
+  </header>
+
+  <nav class="tools" id="tools">
+    <button class="tool active" data-tool="youtube">
+      <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg>
+      YouTube
+    </button>
+    <button class="tool" data-tool="instagram">
+      <svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".6"/></svg>
+      Instagram
+    </button>
+    <button class="tool" data-tool="convert">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M4 12h2M8 8v8M12 5v14M16 8v8M20 11v2"/></svg>
+      В MP3
+    </button>
+  </nav>
+
+  <section class="panel">
+    <h2 id="title"></h2>
+    <p class="hint" id="hint"></p>
+
+    <div id="url-box">
+      <input type="url" id="url" placeholder="https://…" autocomplete="off" inputmode="url">
+    </div>
+
+    <label class="drop hidden" id="file-box">
+      <svg class="icon" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+      <span class="name" id="file-name">Выбрать файл</span>
+      <input type="file" id="file" accept="video/*,audio/*,.mp4,.mkv,.mov,.webm,.m4a,.wav,.flac,.ogg,.aac">
+    </label>
+
+    <button class="btn" id="run">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <span id="run-label">Запустить</span>
+    </button>
+
+    <div class="progress hidden" id="progress">
+      <div class="bar"><i id="bar"></i></div>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="result hidden" id="result">
+      <div class="fname" id="fname"></div>
+      <a class="btn ok" id="download" href="#" download>
+        <svg class="icon" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>
+        Скачать
+      </a>
+      <button class="btn secondary" id="again">Ещё раз</button>
+    </div>
+  </section>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>
