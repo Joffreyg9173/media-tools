@@ -95,6 +95,8 @@ async def run_tool(
 
     if file is None or not file.filename:
         raise HTTPException(400, "Нужен файл")
+    if jobs.pending_convert_count() >= jobs.MAX_PENDING_CONVERT:
+        raise HTTPException(429, f"В очереди уже {jobs.MAX_PENDING_CONVERT} файлов. Дождись, пока они закончатся.")
     job = jobs.create_job(tool)
     safe = re.sub(r"[^\w.\- ()\[\]]", "_", Path(file.filename).name, flags=re.UNICODE) or "input"
     src = job.dir / safe

@@ -13,9 +13,10 @@ const TOOLS = {
   },
   convert: {
     title: "Конвертировать в MP3",
-    hint: "Загрузи видео или аудио, получишь MP3 (VBR, качество 2).",
+    hint: "Загрузи до 10 видео или аудио. Конвертируются по очереди, у каждого файла своя кнопка «Скачать».",
     kind: "file",
     label: "Конвертировать",
+    max: 10,
   },
 };
 
@@ -39,6 +40,9 @@ function selectTool(name) {
 
 function reset() {
   busy = false;
+  $("queue").innerHTML = "";
+  $("queue").classList.add("hidden");
+  $("batch-again").classList.add("hidden");
   $("run").disabled = false;
   $("run").classList.remove("hidden");
   $("progress").classList.add("hidden");
@@ -91,7 +95,113 @@ function done(j) {
   $("result").classList.remove("hidden");
 }
 
+
+const MAX_FILES = 10;
+const DOWNLOAD_ICON = '<svg class="icon" style="width:16px;height:16px" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>';
+
+function addQueueItem(file) {
+  const li = document.createElement("li");
+  li.innerHTML =
+    '<div class="q-name"></div>' +
+    '<div class="q-row"><span class="q-status">В очереди</span><span class="q-action"></span></div>' +
+    '<div class="bar"><i></i></div>';
+  li.querySelector(".q-name").textContent = file.name;
+  $("queue").appendChild(li);
+  return {
+    status(text, cls = "") {
+      const el = li.querySelector(".q-status");
+      el.textContent = text;
+      el.className = "q-status " + cls;
+    },
+    bar(pct) { li.querySelector(".bar > i").style.width = Math.max(0, Math.min(100, pct)) + "%"; },
+    done(job) {
+      this.status("Готово", "ok");
+      this.bar(100);
+      const a = document.createElement("a");
+      a.className = "q-dl";
+      a.href = `/api/jobs/${job.id}/download`;
+      a.setAttribute("download", job.filename);
+      a.innerHTML = DOWNLOAD_ICON + "Скачать";
+      li.querySelector(".q-action").appendChild(a);
+    },
+  };
+}
+
+function uploadOne(file, item) {
+  return new Promise((resolve) => {
+    const body = new FormData();
+    body.append("file", file);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/run/convert");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = (e.loaded / e.total) * 100;
+        item.status(`Загрузка ${Math.round(pct)}%`);
+        item.bar(pct);
+      }
+    };
+    xhr.onerror = () => { item.status("Нет связи с сервером", "err"); resolve(null); };
+    xhr.onload = () => {
+      let d = {};
+      try { d = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status === 401) { location.href = "/login"; return resolve(null); }
+      if (xhr.status !== 200) { item.status(d.detail || "Ошибка " + xhr.status, "err"); return resolve(null); }
+      resolve(d);
+    };
+    xhr.send(body);
+  });
+}
+
+async function trackJob(id, item) {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    let r;
+    try { r = await fetch("/api/jobs/" + id); } catch { continue; }
+    if (r.status === 401) { location.href = "/login"; return; }
+    if (!r.ok) { item.status("Ошибка", "err"); return; }
+    const j = await r.json();
+    if (j.status === "error") { item.status(j.message, "err"); item.bar(0); return; }
+    if (j.status === "done") { item.done(j); return; }
+    if (j.status === "running") {
+      item.status(`Конвертирую ${Math.round(j.progress)}%`);
+      item.bar(j.progress);
+    } else {
+      item.status("В очереди");
+      item.bar(0);
+    }
+  }
+}
+
+async function runBatch() {
+  let files = Array.from($("file").files);
+  if (!files.length) return fail("Выбери файлы");
+  if (files.length > MAX_FILES) {
+    files = files.slice(0, MAX_FILES);
+    alert(`Максимум ${MAX_FILES} файлов, взяты первые ${MAX_FILES}.`);
+  }
+  busy = true;
+  $("run").classList.add("hidden");
+  $("progress").classList.add("hidden");
+  $("queue").classList.remove("hidden");
+
+  const items = files.map(addQueueItem);
+  const tracking = [];
+  // файлы грузим по очереди; пока грузится следующий, предыдущий уже конвертируется
+  for (let i = 0; i < files.length; i++) {
+    const job = await uploadOne(files[i], items[i]);
+    if (job) {
+      items[i].status("В очереди");
+      items[i].bar(0);
+      tracking.push(trackJob(job.id, items[i]));
+    }
+  }
+  await Promise.all(tracking);
+  busy = false;
+  $("batch-again").classList.remove("hidden");
+}
+
 function submit() {
+  if (current === "convert") return runBatch();
   if (busy) return;
   const t = TOOLS[current];
   const body = new FormData();
@@ -134,16 +244,20 @@ document.querySelectorAll(".tool").forEach((b) =>
 );
 $("run").addEventListener("click", submit);
 $("url").addEventListener("keydown", (e) => e.key === "Enter" && submit());
-$("again").addEventListener("click", () => {
+const FILE_PLACEHOLDER = "Выбрать файлы (до 10)";
+function clearInputs() {
   $("url").value = "";
   $("file").value = "";
-  $("file-name").textContent = "Выбрать файл";
+  $("file-name").textContent = FILE_PLACEHOLDER;
   reset();
-});
-$("file").addEventListener("change", () => {
-  const f = $("file").files[0];
-  $("file-name").textContent = f ? f.name : "Выбрать файл";
-});
+}
+$("again").addEventListener("click", clearInputs);
+$("batch-again").addEventListener("click", clearInputs);
+function showPicked(list) {
+  const n = list.length;
+  $("file-name").textContent = n === 0 ? FILE_PLACEHOLDER : n === 1 ? list[0].name : `Выбрано файлов: ${n}`;
+}
+$("file").addEventListener("change", () => showPicked($("file").files));
 $("logout").addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" });
   location.href = "/login";
@@ -159,7 +273,7 @@ const drop = $("file-box");
 drop.addEventListener("drop", (e) => {
   if (e.dataTransfer.files.length) {
     $("file").files = e.dataTransfer.files;
-    $("file-name").textContent = e.dataTransfer.files[0].name;
+    showPicked(e.dataTransfer.files);
   }
 });
 

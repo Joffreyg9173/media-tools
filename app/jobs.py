@@ -13,6 +13,8 @@ _FFMPEG_DURATION_RE = re.compile(r"Duration:\s+(\d+):(\d+):(\d+(?:\.\d+)?)")
 _FFMPEG_TIME_RE = re.compile(r"time=(\d+):(\d+):(\d+(?:\.\d+)?)")
 
 _semaphore: asyncio.Semaphore | None = None
+_convert_semaphore: asyncio.Semaphore | None = None
+MAX_PENDING_CONVERT = 10
 
 
 @dataclass
@@ -49,6 +51,17 @@ def _sem() -> asyncio.Semaphore:
     if _semaphore is None:
         _semaphore = asyncio.Semaphore(config.MAX_PARALLEL_JOBS)
     return _semaphore
+
+
+def _convert_sem() -> asyncio.Semaphore:
+    global _convert_semaphore
+    if _convert_semaphore is None:
+        _convert_semaphore = asyncio.Semaphore(1)
+    return _convert_semaphore
+
+
+def pending_convert_count() -> int:
+    return sum(1 for j in JOBS.values() if j.tool == "convert" and j.status in ("queued", "running"))
 
 
 def create_job(tool: str) -> Job:
@@ -92,10 +105,26 @@ async def _run(job: Job, cmd: list[str], on_line) -> tuple[int, list[str]]:
     return await proc.wait(), tail
 
 
+_ERRORS_RU = [
+    (("confirm you", "not a bot"), "YouTube просит подтвердить, что это не бот: cookies устарели или IP сервера заблокирован."),
+    (("HTTP Error 404",), "Страница не найдена (404). Проверь ссылку."),
+    (("HTTP Error 403",), "Доступ запрещён (403)."),
+    (("Private video", "login required", "rate-limit reached", "empty media response", "Requested content is not available"), "Нужен вход: cookies устарели или контент закрыт."),
+    (("Video unavailable", "is not available"), "Видео недоступно."),
+    (("Unsupported URL",), "Эта ссылка не поддерживается."),
+    (("Unable to download webpage", "Name or service not known", "Temporary failure"), "Не удалось открыть страницу. Проверь ссылку и подключение."),
+    (("Invalid data found", "does not contain any stream", "Output file does not contain"), "Не удалось прочитать файл: это не видео и не аудио."),
+    (("Requested format is not available",), "Нужный формат видео недоступен."),
+]
+
+
 def _friendly_error(tail: list[str]) -> str:
-    errors = [l for l in tail if l.startswith("ERROR") or "Error" in l]
-    text = errors[-1] if errors else (tail[-1] if tail else "Неизвестная ошибка")
-    return text[:400]
+    errors = [l for l in tail if l.startswith("ERROR") or "Error" in l or "Invalid data" in l]
+    text = errors[-1] if errors else (tail[-1] if tail else "")
+    for keys, ru in _ERRORS_RU:
+        if any(k.lower() in text.lower() for k in keys):
+            return ru
+    return ("Ошибка: " + text[:300]) if text else "Неизвестная ошибка"
 
 
 async def run_download(job: Job, url: str) -> None:
@@ -134,9 +163,10 @@ async def run_download(job: Job, url: str) -> None:
 
 
 async def run_convert(job: Job, src: Path) -> None:
-    async with _sem():
+    job.message = "В очереди"
+    async with _convert_sem():
         job.status = "running"
-        job.message = "Конвертирую в MP3…"
+        job.message = "Конвертирую"
         dst = job.dir / "out" / (src.stem + ".mp3")
 
         total = 0.0

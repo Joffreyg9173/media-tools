@@ -39,14 +39,17 @@
 
     <label class="drop hidden" id="file-box">
       <svg class="icon" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
-      <span class="name" id="file-name">Выбрать файл</span>
-      <input type="file" id="file" accept="video/*,audio/*,.mp4,.mkv,.mov,.webm,.m4a,.wav,.flac,.ogg,.aac">
+      <span class="name" id="file-name">Выбрать файлы (до 10)</span>
+      <input type="file" id="file" multiple accept="video/*,audio/*,.mp4,.mkv,.mov,.webm,.m4a,.wav,.flac,.ogg,.aac">
     </label>
 
     <button class="btn" id="run">
       <svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       <span id="run-label">Запустить</span>
     </button>
+
+    <ul class="queue hidden" id="queue"></ul>
+    <button class="btn secondary hidden" id="batch-again">Ещё раз</button>
 
     <div class="progress hidden" id="progress">
       <div class="bar"><i id="bar"></i></div>
