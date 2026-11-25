@@ -22,6 +22,14 @@ COOKIES_CANDIDATES = [
 
 
 def find_cookies() -> Path | None:
+    # cookies целиком в переменной окружения (удобно, когда нет Secret Files)
+    text = os.environ.get("COOKIES_TXT")
+    if text:
+        p = JOBS_DIR / "cookies_from_env.txt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text.replace("\\t", "\t").replace("\\n", "\n") if "\n" not in text else text)
+        p.chmod(0o600)
+        return p
     for p in COOKIES_CANDIDATES:
         if p and p.is_file():
             return p
