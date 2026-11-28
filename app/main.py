@@ -111,7 +111,8 @@ async def run_tool(
                 jobs.JOBS.pop(job.id, None)
                 raise HTTPException(413, f"Файл больше {config.MAX_UPLOAD_MB} МБ")
             fh.write(chunk)
-    asyncio.create_task(jobs.run_convert(job, src))
+    runner = jobs.run_heic if tool == "heic" else jobs.run_convert
+    asyncio.create_task(runner(job, src))
     return job.public()
 
 

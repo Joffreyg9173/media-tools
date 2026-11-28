@@ -11,12 +11,25 @@ const TOOLS = {
     kind: "url",
     label: "Скачать видео",
   },
+  twitter: {
+    title: "Скачать из X (Twitter)",
+    hint: "Видео из твита по ссылке, в лучшем качестве (MP4).",
+    kind: "url",
+    label: "Скачать видео",
+  },
+  heic: {
+    title: "HEIC → JPG",
+    hint: "Загрузи до 10 фото в формате HEIC. Получишь JPG (качество 95, данные EXIF сохраняются).",
+    kind: "file",
+    label: "Конвертировать",
+    accept: ".heic,.heif,image/heic,image/heif",
+  },
   convert: {
     title: "Конвертировать в MP3",
     hint: "Загрузи до 10 видео или аудио. Конвертируются по очереди, у каждого файла своя кнопка «Скачать».",
     kind: "file",
     label: "Конвертировать",
-    max: 10,
+    accept: "video/*,audio/*,.mp4,.mkv,.mov,.webm,.m4a,.wav,.flac,.ogg,.aac",
   },
 };
 
@@ -33,6 +46,7 @@ function selectTool(name) {
   $("title").textContent = t.title;
   $("hint").textContent = t.hint;
   $("run-label").textContent = t.label;
+  if (t.accept) $("file").setAttribute("accept", t.accept);
   $("url-box").classList.toggle("hidden", t.kind !== "url");
   $("file-box").classList.toggle("hidden", t.kind !== "file");
   reset();
@@ -127,12 +141,12 @@ function addQueueItem(file) {
   };
 }
 
-function uploadOne(file, item) {
+function uploadOne(tool, file, item) {
   return new Promise((resolve) => {
     const body = new FormData();
     body.append("file", file);
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/run/convert");
+    xhr.open("POST", "/api/run/" + tool);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         const pct = (e.loaded / e.total) * 100;
@@ -188,7 +202,7 @@ async function runBatch() {
   const tracking = [];
   // файлы грузим по очереди; пока грузится следующий, предыдущий уже конвертируется
   for (let i = 0; i < files.length; i++) {
-    const job = await uploadOne(files[i], items[i]);
+    const job = await uploadOne(current, files[i], items[i]);
     if (job) {
       items[i].status("В очереди");
       items[i].bar(0);
@@ -201,7 +215,7 @@ async function runBatch() {
 }
 
 function submit() {
-  if (current === "convert") return runBatch();
+  if (TOOLS[current].kind === "file") return runBatch();
   if (busy) return;
   const t = TOOLS[current];
   const body = new FormData();

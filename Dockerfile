@@ -14,4 +14,5 @@ COPY static ./static
 
 ENV PORT=10000
 EXPOSE 10000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+# YouTube/Instagram часто меняются: при каждом старте подтягиваем свежий yt-dlp (если сеть не ответила, берём установленный)
+CMD ["sh", "-c", "timeout 90 pip install --no-cache-dir -U -q 'yt-dlp[default]' || true; uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]

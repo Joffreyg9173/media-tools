@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import os
 import re
 import shutil
 import time
@@ -7,6 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import config, tools
+
+log = logging.getLogger("uvicorn.error")
 
 _PROGRESS_RE = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 _FFMPEG_DURATION_RE = re.compile(r"Duration:\s+(\d+):(\d+):(\d+(?:\.\d+)?)")
@@ -61,7 +65,7 @@ def _convert_sem() -> asyncio.Semaphore:
 
 
 def pending_convert_count() -> int:
-    return sum(1 for j in JOBS.values() if j.tool == "convert" and j.status in ("queued", "running"))
+    return sum(1 for j in JOBS.values() if j.tool in ("convert", "heic") and j.status in ("queued", "running"))
 
 
 def create_job(tool: str) -> Job:
@@ -106,10 +110,13 @@ async def _run(job: Job, cmd: list[str], on_line) -> tuple[int, list[str]]:
 
 
 _ERRORS_RU = [
-    (("confirm you", "not a bot"), "YouTube просит подтвердить, что это не бот: cookies устарели или IP сервера заблокирован."),
+    (("confirm you", "not a bot"), "YouTube просит подтвердить, что это не бот. Обычно помогает повторить через минуту или обновить cookies."),
     (("HTTP Error 404",), "Страница не найдена (404). Проверь ссылку."),
     (("HTTP Error 403",), "Доступ запрещён (403)."),
+    (("cookies are no longer valid", "cookies provided", "Cookies file", "cookies.txt"), "Cookies не подошли или устарели. Экспортируй их заново и обнови cookies.txt на Render."),
     (("Private video", "login required", "rate-limit reached", "empty media response", "Requested content is not available"), "Нужен вход: cookies устарели или контент закрыт."),
+    (("cannot identify image file", "not a valid HEIF", "Invalid input"), "Не удалось прочитать файл: это не HEIC-изображение."),
+    (("No video could be found", "no video"), "В этом посте нет видео."),
     (("Video unavailable", "is not available"), "Видео недоступно."),
     (("Unsupported URL",), "Эта ссылка не поддерживается."),
     (("Unable to download webpage", "Name or service not known", "Temporary failure"), "Не удалось открыть страницу. Проверь ссылку и подключение."),
@@ -127,23 +134,52 @@ def _friendly_error(tail: list[str]) -> str:
     return ("Ошибка: " + text[:300]) if text else "Неизвестная ошибка"
 
 
+
+
+
+def _live_cookies_path() -> Path:
+    return config.JOBS_DIR / "cookies_live.txt"
+
+
+def _prepare_cookies(job: Job) -> str | None:
+    """Копия cookies для задачи. Берём последнюю обновлённую версию, иначе исходный файл."""
+    live = _live_cookies_path()
+    src = live if live.is_file() and live.stat().st_size > 0 else config.find_cookies()
+    if not src:
+        return None
+    dst = job.dir / "cookies.txt"
+    shutil.copyfile(src, dst)  # secret file только для чтения, а yt-dlp дописывает свежие значения
+    return str(dst)
+
+
+def _save_live_cookies(cookies: str | None) -> None:
+    """YouTube и Instagram ротируют cookies при использовании: сохраняем обновлённые для следующих задач."""
+    if not cookies:
+        return
+    p = Path(cookies)
+    try:
+        if p.is_file() and p.stat().st_size > 0 and p.read_text(errors="ignore").lstrip().startswith("# "):
+            tmp = _live_cookies_path().with_suffix(".tmp")
+            shutil.copyfile(p, tmp)
+            os.replace(tmp, _live_cookies_path())
+    except OSError:
+        pass
+
+
+_COMMANDS = {
+    "youtube": tools.youtube_cmd,
+    "instagram": tools.instagram_cmd,
+    "twitter": tools.twitter_cmd,
+}
+
+
 async def run_download(job: Job, url: str) -> None:
     async with _sem():
         job.status = "running"
         job.message = "Скачиваю…"
 
-        cookies_src = config.find_cookies()
-        cookies = None
-        if cookies_src:
-            # yt-dlp дописывает файл cookies, а secret file только для чтения
-            cookies = str(job.dir / "cookies.txt")
-            shutil.copyfile(cookies_src, cookies)
-
-        out_dir = str(job.dir / "out")
-        if job.tool == "youtube":
-            cmd = tools.youtube_cmd(url, out_dir, cookies)
-        else:
-            cmd = tools.instagram_cmd(url, out_dir, cookies)
+        cookies = _prepare_cookies(job)
+        cmd = _COMMANDS[job.tool](url, str(job.dir / "out"), cookies)
 
         def on_line(line: str) -> None:
             m = _PROGRESS_RE.search(line)
@@ -157,6 +193,7 @@ async def run_download(job: Job, url: str) -> None:
             code, tail = await _run(job, cmd, on_line)
         finally:
             if cookies:
+                _save_live_cookies(cookies)
                 Path(cookies).unlink(missing_ok=True)
 
         _finish(job, code, tail)
@@ -187,6 +224,42 @@ async def run_convert(job: Job, src: Path) -> None:
         _finish(job, code, tail)
 
 
+def _heic_to_jpg(src: Path, dst: Path) -> None:
+    """Та же логика, что в heic_to_jpg.py: RGB, качество 95, EXIF сохраняется."""
+    from PIL import Image
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+    try:
+        with Image.open(src) as img:
+            exif = img.info.get("exif")
+            rgb = img.convert("RGB")
+            args = {"quality": 95}
+            if exif:
+                args["exif"] = exif
+            rgb.save(dst, "JPEG", **args)
+    except Exception:
+        dst.unlink(missing_ok=True)
+        raise
+
+
+async def run_heic(job: Job, src: Path) -> None:
+    job.message = "В очереди"
+    async with _convert_sem():
+        job.status = "running"
+        job.message = "Конвертирую"
+        job.progress = 30.0
+        dst = job.dir / "out" / (src.stem + ".jpg")
+        try:
+            await asyncio.to_thread(_heic_to_jpg, src, dst)
+            code, tail = 0, []
+        except Exception as exc:
+            code, tail = 1, [f"ERROR {exc}"]
+        finally:
+            src.unlink(missing_ok=True)
+        _finish(job, code, tail)
+
+
 def _finish(job: Job, code: int, tail: list[str]) -> None:
     result = _pick_result(job) if code == 0 else None
     if result:
@@ -198,6 +271,8 @@ def _finish(job: Job, code: int, tail: list[str]) -> None:
     else:
         job.status = "error"
         job.message = _friendly_error(tail)
+        # в логи Render: чтобы видеть настоящую причину, а не только русский текст
+        log.warning("job %s (%s) failed, code=%s: %s", job.id[:8], job.tool, code, " | ".join(tail[-6:]))
 
 
 def get(job_id: str) -> Job | None:

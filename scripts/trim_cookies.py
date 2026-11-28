@@ -1,10 +1,10 @@
-"""Оставляет в cookies.txt только домены YouTube/Google/Instagram.
+"""Оставляет в cookies.txt только домены YouTube/Google/Instagram/X.
 Использование: python scripts/trim_cookies.py cookies.txt cookies.trimmed.txt
 """
 import sys
 
 # поддомены разрешён только у youtube/instagram; у google берём только базовые домены входа
-KEEP_SUB = ("youtube.com", "instagram.com")
+KEEP_SUB = ("youtube.com", "instagram.com", "x.com", "twitter.com")
 KEEP_EXACT = ("google.com", "accounts.google.com")
 
 src, dst = sys.argv[1], sys.argv[2]

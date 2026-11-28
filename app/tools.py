@@ -4,7 +4,9 @@
 TOOLS = {
     "youtube": {"kind": "url"},
     "instagram": {"kind": "url"},
+    "twitter": {"kind": "url"},
     "convert": {"kind": "file"},
+    "heic": {"kind": "file"},
 }
 
 OUTPUT_TEMPLATE = "%(title).150B [%(id)s].%(ext)s"
@@ -44,3 +46,15 @@ def convert_cmd(src: str, dst: str) -> list[str]:
         "-vn", "-acodec", "libmp3lame", "-q:a", "2",
         dst,
     ]
+
+
+def twitter_cmd(url: str, out_dir: str, cookies: str | None) -> list[str]:
+    """Как в twit.py: bestvideo+bestaudio/best, mp4, 8 фрагментов параллельно."""
+    cmd = list(_YTDLP_COMMON) + [
+        "-f", "bestvideo+bestaudio/best",
+        "--merge-output-format", "mp4",
+        "-N", "8",
+    ]
+    if cookies:
+        cmd += ["--cookies", cookies]
+    return cmd + ["-o", f"{out_dir}/%(uploader)s_%(id)s.%(ext)s", url]
