@@ -80,6 +80,7 @@ def _valid_url(url: str) -> bool:
 async def run_tool(
     tool: str,
     url: str | None = Form(None),
+    mode: str = Form("video"),
     file: UploadFile | None = File(None),
 ):
     spec = tools.TOOLS.get(tool)
@@ -89,8 +90,10 @@ async def run_tool(
     if spec["kind"] == "url":
         if not url or not _valid_url(url):
             raise HTTPException(400, "Нужна ссылка вида https://…")
+        if mode not in tools.MODES:
+            raise HTTPException(400, "Неизвестный режим скачивания")
         job = jobs.create_job(tool)
-        asyncio.create_task(jobs.run_download(job, url.strip()))
+        asyncio.create_task(jobs.run_download(job, url.strip(), mode))
         return job.public()
 
     if file is None or not file.filename:
@@ -129,8 +132,9 @@ async def job_status(job_id: str):
 
 
 @app.get("/api/jobs/{job_id}/download", dependencies=[Depends(auth.require_auth)])
-async def job_download(job_id: str):
+async def job_download(job_id: str, kind: str | None = None):
     job = _job_or_404(job_id)
-    if job.status != "done" or not job.path or not job.path.exists():
+    path = job.outputs.get(kind) if kind else job.path
+    if job.status != "done" or not path or not path.exists():
         raise HTTPException(409, "Файл ещё не готов")
-    return FileResponse(job.path, filename=job.filename, media_type="application/octet-stream")
+    return FileResponse(path, filename=path.name, media_type="application/octet-stream")

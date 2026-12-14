@@ -9,6 +9,9 @@ TOOLS = {
     "heic": {"kind": "file"},
 }
 
+# что скачивать по ссылке: только видео, только звук (MP3) или оба файла сразу
+MODES = ("video", "audio", "both")
+
 OUTPUT_TEMPLATE = "%(title).150B [%(id)s].%(ext)s"
 
 _YTDLP_COMMON = [
@@ -21,20 +24,24 @@ _YTDLP_COMMON = [
     "--fragment-retries", "50",
 ]
 
+_AUDIO_ARGS = ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
 
-def youtube_cmd(url: str, out_dir: str, cookies: str | None) -> list[str]:
-    cmd = _YTDLP_COMMON + [
-        "--no-playlist",
-        "-f", "bv*[vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]",
-        "--merge-output-format", "mp4",
-    ]
+
+def youtube_cmd(url: str, out_dir: str, cookies: str | None, audio: bool = False) -> list[str]:
+    cmd = _YTDLP_COMMON + ["--no-playlist"]
+    if audio:
+        cmd += ["-f", "bestaudio/best"] + _AUDIO_ARGS
+    else:
+        cmd += ["-f", "bv*[vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]", "--merge-output-format", "mp4"]
     if cookies:
         cmd += ["--cookies", cookies]
     return cmd + ["-o", f"{out_dir}/{OUTPUT_TEMPLATE}", url]
 
 
-def instagram_cmd(url: str, out_dir: str, cookies: str | None) -> list[str]:
+def instagram_cmd(url: str, out_dir: str, cookies: str | None, audio: bool = False) -> list[str]:
     cmd = list(_YTDLP_COMMON)
+    if audio:
+        cmd += _AUDIO_ARGS
     if cookies:
         cmd += ["--cookies", cookies]
     return cmd + ["-o", f"{out_dir}/{OUTPUT_TEMPLATE}", url]
@@ -48,13 +55,13 @@ def convert_cmd(src: str, dst: str) -> list[str]:
     ]
 
 
-def twitter_cmd(url: str, out_dir: str, cookies: str | None) -> list[str]:
+def twitter_cmd(url: str, out_dir: str, cookies: str | None, audio: bool = False) -> list[str]:
     """Как в twit.py: bestvideo+bestaudio/best, mp4, 8 фрагментов параллельно."""
-    cmd = list(_YTDLP_COMMON) + [
-        "-f", "bestvideo+bestaudio/best",
-        "--merge-output-format", "mp4",
-        "-N", "8",
-    ]
+    cmd = list(_YTDLP_COMMON)
+    if audio:
+        cmd += ["-f", "bestaudio/best"] + _AUDIO_ARGS
+    else:
+        cmd += ["-f", "bestvideo+bestaudio/best", "--merge-output-format", "mp4", "-N", "8"]
     if cookies:
         cmd += ["--cookies", cookies]
     return cmd + ["-o", f"{out_dir}/%(uploader)s_%(id)s.%(ext)s", url]

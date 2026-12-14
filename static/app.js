@@ -3,19 +3,19 @@ const TOOLS = {
     title: "Скачать с YouTube",
     hint: "Видео в MP4 (H.264 + AAC). Плейлисты не скачиваются, только одно видео.",
     kind: "url",
-    label: "Скачать видео",
+    label: "Скачать",
   },
   instagram: {
     title: "Скачать из Instagram",
     hint: "Рилсы и посты по ссылке, с твоими cookies.",
     kind: "url",
-    label: "Скачать видео",
+    label: "Скачать",
   },
   twitter: {
     title: "Скачать из X (Twitter)",
     hint: "Видео из твита по ссылке, в лучшем качестве (MP4).",
     kind: "url",
-    label: "Скачать видео",
+    label: "Скачать",
   },
   heic: {
     title: "HEIC → JPG",
@@ -36,6 +36,16 @@ const TOOLS = {
 const $ = (id) => document.getElementById(id);
 let current = "youtube";
 let busy = false;
+let mode = "video"; // video | audio | both: что скачать по ссылке
+
+function selectMode(name) {
+  mode = name;
+  document.querySelectorAll(".mode").forEach((b) => {
+    const on = b.dataset.mode === name;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", on);
+  });
+}
 
 function selectTool(name) {
   current = name;
@@ -99,13 +109,25 @@ async function poll(id) {
   }
 }
 
+const DOWNLOAD_LABELS = { video: "Скачать видео", audio: "Скачать аудио (MP3)", file: "Скачать" };
+
 function done(j) {
   busy = false;
   $("run").classList.add("hidden");
   $("progress").classList.add("hidden");
-  $("fname").textContent = j.filename;
-  $("download").href = `/api/jobs/${j.id}/download`;
-  $("download").setAttribute("download", j.filename);
+  // если что-то получилось не полностью, сервер напишет об этом в message
+  $("fname").textContent = j.message && j.message !== "Готово" ? j.message : j.filename;
+  const box = $("downloads");
+  box.innerHTML = "";
+  (j.files.length ? j.files : [{ kind: "file", name: j.filename }]).forEach((f) => {
+    const a = document.createElement("a");
+    a.className = "btn ok";
+    a.href = `/api/jobs/${j.id}/download?kind=${f.kind}`;
+    a.setAttribute("download", f.name);
+    a.innerHTML = DOWNLOAD_ICON;
+    a.append(DOWNLOAD_LABELS[f.kind] || "Скачать");
+    box.appendChild(a);
+  });
   $("result").classList.remove("hidden");
 }
 
@@ -223,6 +245,7 @@ function submit() {
     const url = $("url").value.trim();
     if (!url) return fail("Вставь ссылку");
     body.append("url", url);
+    body.append("mode", mode);
   } else {
     const f = $("file").files[0];
     if (!f) return fail("Выбери файл");
@@ -255,6 +278,9 @@ function submit() {
 
 document.querySelectorAll(".tool").forEach((b) =>
   b.addEventListener("click", () => !busy && selectTool(b.dataset.tool))
+);
+document.querySelectorAll(".mode").forEach((b) =>
+  b.addEventListener("click", () => !busy && selectMode(b.dataset.mode))
 );
 $("run").addEventListener("click", submit);
 $("url").addEventListener("keydown", (e) => e.key === "Enter" && submit());

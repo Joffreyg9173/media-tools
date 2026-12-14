@@ -30,6 +30,8 @@ class Job:
     message: str = ""
     filename: str | None = None
     path: Path | None = None
+    # готовые файлы: "video" / "audio" для ссылок, "file" для конвертеров
+    outputs: dict[str, Path] = field(default_factory=dict)
     created: float = field(default_factory=time.time)
 
     @property
@@ -44,6 +46,7 @@ class Job:
             "progress": round(self.progress, 1),
             "message": self.message,
             "filename": self.filename,
+            "files": [{"kind": k, "name": p.name} for k, p in self.outputs.items()],
         }
 
 
@@ -173,20 +176,25 @@ _COMMANDS = {
 }
 
 
-async def run_download(job: Job, url: str) -> None:
+async def run_download(job: Job, url: str, mode: str = "video") -> None:
+    """mode: video | audio | both. В режиме both видео скачивается один раз, MP3 достаётся из него."""
     async with _sem():
         job.status = "running"
         job.message = "Скачиваю…"
 
         cookies = _prepare_cookies(job)
-        cmd = _COMMANDS[job.tool](url, str(job.dir / "out"), cookies)
+        cmd = _COMMANDS[job.tool](url, str(job.dir / "out"), cookies, audio=(mode == "audio"))
+        scale = 0.9 if mode == "both" else 1.0  # остаток шкалы оставляем на извлечение звука
 
         def on_line(line: str) -> None:
             m = _PROGRESS_RE.search(line)
             if m:
-                job.progress = float(m.group(1))
-            elif "[Merger]" in line or "[ExtractAudio]" in line:
+                job.progress = float(m.group(1)) * scale
+            elif "[Merger]" in line:
                 job.message = "Склеиваю дорожки…"
+                job.progress = 100.0 * scale
+            elif "[ExtractAudio]" in line:
+                job.message = "Конвертирую в MP3…"
                 job.progress = 100.0
 
         try:
@@ -196,7 +204,28 @@ async def run_download(job: Job, url: str) -> None:
                 _save_live_cookies(cookies)
                 Path(cookies).unlink(missing_ok=True)
 
-        _finish(job, code, tail)
+        result = _pick_result(job) if code == 0 else None
+        if not result:
+            return _fail(job, code, tail)
+
+        if mode == "audio":
+            return _succeed(job, {"audio": result})
+        if mode == "video":
+            return _succeed(job, {"video": result})
+
+        # both: звук из уже скачанного видео, второй раз из сети не качаем
+        job.message = "Извлекаю звук…"
+        job.progress = 95.0
+        audio_dir = job.dir / "audio"
+        audio_dir.mkdir(exist_ok=True)
+        mp3 = audio_dir / (result.stem + ".mp3")
+        code2, tail2 = await _run(job, tools.convert_cmd(str(result), str(mp3)), lambda _l: None)
+        if code2 == 0 and mp3.is_file() and mp3.stat().st_size > 0:
+            _succeed(job, {"video": result, "audio": mp3})
+        else:
+            log.warning("job %s: audio extraction failed: %s", job.id[:8], " | ".join(tail2[-4:]))
+            _succeed(job, {"video": result})
+            job.message = "Видео готово, а звук достать не удалось"
 
 
 async def run_convert(job: Job, src: Path) -> None:
@@ -260,19 +289,29 @@ async def run_heic(job: Job, src: Path) -> None:
         _finish(job, code, tail)
 
 
+def _succeed(job: Job, outputs: dict[str, Path]) -> None:
+    job.outputs = outputs
+    first = next(iter(outputs.values()))
+    job.path = first
+    job.filename = first.name
+    job.progress = 100.0
+    job.message = "Готово"
+    job.status = "done"
+
+
+def _fail(job: Job, code: int, tail: list[str]) -> None:
+    job.status = "error"
+    job.message = _friendly_error(tail)
+    # в логи Render: чтобы видеть настоящую причину, а не только русский текст
+    log.warning("job %s (%s) failed, code=%s: %s", job.id[:8], job.tool, code, " | ".join(tail[-6:]))
+
+
 def _finish(job: Job, code: int, tail: list[str]) -> None:
     result = _pick_result(job) if code == 0 else None
     if result:
-        job.path = result
-        job.filename = result.name
-        job.progress = 100.0
-        job.message = "Готово"
-        job.status = "done"
+        _succeed(job, {"file": result})
     else:
-        job.status = "error"
-        job.message = _friendly_error(tail)
-        # в логи Render: чтобы видеть настоящую причину, а не только русский текст
-        log.warning("job %s (%s) failed, code=%s: %s", job.id[:8], job.tool, code, " | ".join(tail[-6:]))
+        _fail(job, code, tail)
 
 
 def get(job_id: str) -> Job | None:
