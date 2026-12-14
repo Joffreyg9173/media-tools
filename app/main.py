@@ -80,7 +80,7 @@ def _valid_url(url: str) -> bool:
 async def run_tool(
     tool: str,
     url: str | None = Form(None),
-    mode: str = Form("video"),
+    mode: str = Form("both"),  # по умолчанию: видео и звук сразу
     file: UploadFile | None = File(None),
 ):
     spec = tools.TOOLS.get(tool)

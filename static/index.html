@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#15181f">
   <title>Мои инструменты</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
 <div class="wrap">
@@ -43,11 +43,6 @@
 
     <div id="url-box">
       <input type="url" id="url" placeholder="https://…" autocomplete="off" inputmode="url">
-      <div class="modes" id="modes" role="radiogroup" aria-label="Что скачать">
-        <button type="button" class="mode active" data-mode="video" role="radio" aria-checked="true">Видео</button>
-        <button type="button" class="mode" data-mode="audio" role="radio" aria-checked="false">Аудио MP3</button>
-        <button type="button" class="mode" data-mode="both" role="radio" aria-checked="false">Видео + аудио</button>
-      </div>
     </div>
 
     <label class="drop hidden" id="file-box">
@@ -76,6 +71,6 @@
     </div>
   </section>
 </div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=3"></script>
 </body>
 </html>

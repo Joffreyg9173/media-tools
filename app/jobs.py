@@ -113,7 +113,8 @@ async def _run(job: Job, cmd: list[str], on_line) -> tuple[int, list[str]]:
 
 
 _ERRORS_RU = [
-    (("confirm you", "not a bot"), "YouTube просит подтвердить, что это не бот. Обычно помогает повторить через минуту или обновить cookies."),
+    (("HTTP Error 403", "Failed to extract any player response"), "YouTube отказал серверу в доступе (403). Обычно помогают свежие cookies; если нет, YouTube блокирует IP сервера."),
+    (("not a bot",), "YouTube просит подтвердить, что это не бот. Обычно помогает повторить через минуту или обновить cookies."),
     (("HTTP Error 404",), "Страница не найдена (404). Проверь ссылку."),
     (("HTTP Error 403",), "Доступ запрещён (403)."),
     (("cookies are no longer valid", "cookies provided", "Cookies file", "cookies.txt"), "Cookies не подошли или устарели. Экспортируй их заново и обнови cookies.txt на Render."),
@@ -183,6 +184,7 @@ async def run_download(job: Job, url: str, mode: str = "video") -> None:
         job.message = "Скачиваю…"
 
         cookies = _prepare_cookies(job)
+        log.info("job %s (%s, %s): cookies %s", job.id[:8], job.tool, mode, "used" if cookies else "NOT FOUND")
         cmd = _COMMANDS[job.tool](url, str(job.dir / "out"), cookies, audio=(mode == "audio"))
         scale = 0.9 if mode == "both" else 1.0  # остаток шкалы оставляем на извлечение звука
 

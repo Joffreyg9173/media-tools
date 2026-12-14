@@ -17,6 +17,7 @@ OUTPUT_TEMPLATE = "%(title).150B [%(id)s].%(ext)s"
 _YTDLP_COMMON = [
     "yt-dlp",
     "--newline",
+    "--js-runtimes", "deno",
     "--js-runtimes", "node",
     "--remote-components", "ejs:github",
     "--socket-timeout", "30",

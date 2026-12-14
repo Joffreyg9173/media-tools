@@ -36,16 +36,6 @@ const TOOLS = {
 const $ = (id) => document.getElementById(id);
 let current = "youtube";
 let busy = false;
-let mode = "video"; // video | audio | both: что скачать по ссылке
-
-function selectMode(name) {
-  mode = name;
-  document.querySelectorAll(".mode").forEach((b) => {
-    const on = b.dataset.mode === name;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-checked", on);
-  });
-}
 
 function selectTool(name) {
   current = name;
@@ -109,7 +99,7 @@ async function poll(id) {
   }
 }
 
-const DOWNLOAD_LABELS = { video: "Скачать видео", audio: "Скачать аудио (MP3)", file: "Скачать" };
+const DOWNLOAD_LABELS = { video: "Скачать видео", audio: "Скачать звук", file: "Скачать" };
 
 function done(j) {
   busy = false;
@@ -245,7 +235,6 @@ function submit() {
     const url = $("url").value.trim();
     if (!url) return fail("Вставь ссылку");
     body.append("url", url);
-    body.append("mode", mode);
   } else {
     const f = $("file").files[0];
     if (!f) return fail("Выбери файл");
@@ -278,9 +267,6 @@ function submit() {
 
 document.querySelectorAll(".tool").forEach((b) =>
   b.addEventListener("click", () => !busy && selectTool(b.dataset.tool))
-);
-document.querySelectorAll(".mode").forEach((b) =>
-  b.addEventListener("click", () => !busy && selectMode(b.dataset.mode))
 );
 $("run").addEventListener("click", submit);
 $("url").addEventListener("keydown", (e) => e.key === "Enter" && submit());
