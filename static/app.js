@@ -271,8 +271,18 @@ document.querySelectorAll(".tool").forEach((b) =>
 $("run").addEventListener("click", submit);
 $("url").addEventListener("keydown", (e) => e.key === "Enter" && submit());
 const FILE_PLACEHOLDER = "Выбрать файлы (до 10)";
+function syncClear() {
+  $("clear").classList.toggle("hidden", !$("url").value);
+}
+$("url").addEventListener("input", syncClear);
+$("clear").addEventListener("click", () => {
+  $("url").value = "";
+  syncClear();
+  $("url").focus();
+});
 function clearInputs() {
   $("url").value = "";
+  syncClear();
   $("file").value = "";
   $("file-name").textContent = FILE_PLACEHOLDER;
   reset();

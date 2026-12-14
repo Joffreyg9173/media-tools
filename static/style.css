@@ -64,6 +64,15 @@ input[type="url"], input[type="password"] {
 }
 input:focus { border-color: var(--accent); }
 
+.field { position: relative; }
+.field input { padding-right: 46px; }
+.clear {
+  position: absolute; top: 50%; right: 8px; transform: translateY(-50%);
+  width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  background: var(--surface-2); color: var(--muted); border: 0; border-radius: 50%; cursor: pointer;
+}
+.clear:hover { color: var(--text); }
+
 .drop {
   display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
   padding: 28px 16px; border: 1.5px dashed var(--border); border-radius: 10px;

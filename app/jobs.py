@@ -32,6 +32,7 @@ class Job:
     path: Path | None = None
     # готовые файлы: "video" / "audio" для ссылок, "file" для конвертеров
     outputs: dict[str, Path] = field(default_factory=dict)
+    no_cookies: bool = False  # на сервере не нашлось cookies.txt
     created: float = field(default_factory=time.time)
 
     @property
@@ -120,7 +121,7 @@ _ERRORS_RU = [
     (("cookies are no longer valid", "cookies provided", "Cookies file", "cookies.txt"), "Cookies не подошли или устарели. Экспортируй их заново и обнови cookies.txt на Render."),
     (("Private video", "login required", "rate-limit reached", "empty media response", "Requested content is not available"), "Нужен вход: cookies устарели или контент закрыт."),
     (("cannot identify image file", "not a valid HEIF", "Invalid input"), "Не удалось прочитать файл: это не HEIC-изображение."),
-    (("No video could be found", "no video"), "В этом посте нет видео."),
+    (("No video could be found", "no video"), "Видео не найдено: либо его нет в посте, либо нужен вход (добавь cookies)."),
     (("Video unavailable", "is not available"), "Видео недоступно."),
     (("Unsupported URL",), "Эта ссылка не поддерживается."),
     (("Unable to download webpage", "Name or service not known", "Temporary failure"), "Не удалось открыть страницу. Проверь ссылку и подключение."),
@@ -184,6 +185,7 @@ async def run_download(job: Job, url: str, mode: str = "video") -> None:
         job.message = "Скачиваю…"
 
         cookies = _prepare_cookies(job)
+        job.no_cookies = cookies is None
         log.info("job %s (%s, %s): cookies %s", job.id[:8], job.tool, mode, "used" if cookies else "NOT FOUND")
         cmd = _COMMANDS[job.tool](url, str(job.dir / "out"), cookies, audio=(mode == "audio"))
         scale = 0.9 if mode == "both" else 1.0  # остаток шкалы оставляем на извлечение звука
@@ -301,9 +303,15 @@ def _succeed(job: Job, outputs: dict[str, Path]) -> None:
     job.status = "done"
 
 
+_NEEDS_LOGIN_HINTS = ("HTTP Error 403", "Failed to extract any player response", "not a bot", "No video could be found", "login required")
+
+
 def _fail(job: Job, code: int, tail: list[str]) -> None:
     job.status = "error"
     job.message = _friendly_error(tail)
+    text = " ".join(tail)
+    if job.no_cookies and any(h.lower() in text.lower() for h in _NEEDS_LOGIN_HINTS):
+        job.message = "На сервере нет cookies, поэтому сайт не пускает. Добавь файл cookies.txt: Render → media-tools → Environment → Secret Files."
     # в логи Render: чтобы видеть настоящую причину, а не только русский текст
     log.warning("job %s (%s) failed, code=%s: %s", job.id[:8], job.tool, code, " | ".join(tail[-6:]))
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#15181f">
   <title>Мои инструменты</title>
-  <link rel="stylesheet" href="/static/style.css?v=3">
+  <link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <div class="wrap">
@@ -42,7 +42,12 @@
     <p class="hint" id="hint"></p>
 
     <div id="url-box">
-      <input type="url" id="url" placeholder="https://…" autocomplete="off" inputmode="url">
+      <div class="field">
+        <input type="url" id="url" placeholder="https://…" autocomplete="off" inputmode="url">
+        <button type="button" class="clear hidden" id="clear" aria-label="Очистить поле">
+          <svg class="icon" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
     </div>
 
     <label class="drop hidden" id="file-box">
@@ -71,6 +76,6 @@
     </div>
   </section>
 </div>
-<script src="/static/app.js?v=3"></script>
+<script src="/static/app.js?v=4"></script>
 </body>
 </html>
