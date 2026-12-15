@@ -1,6 +1,8 @@
 """Команды инструментов. Параметры yt-dlp и ffmpeg взяты из исходных скриптов
 (downyut.py, downinsta.py, conv_vid.py)."""
 
+import os
+
 TOOLS = {
     "youtube": {"kind": "url"},
     "instagram": {"kind": "url"},
@@ -30,6 +32,10 @@ _AUDIO_ARGS = ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
 
 def youtube_cmd(url: str, out_dir: str, cookies: str | None, audio: bool = False) -> list[str]:
     cmd = _YTDLP_COMMON + ["--no-playlist"]
+    # YouTube блокирует IP дата-центров (Render): при наличии прокси ходим через него
+    proxy = os.environ.get("YOUTUBE_PROXY")
+    if proxy:
+        cmd += ["--proxy", proxy]
     if audio:
         cmd += ["-f", "bestaudio/best"] + _AUDIO_ARGS
     else:
